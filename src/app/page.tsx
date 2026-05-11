@@ -1,65 +1,221 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Container, Grid, Paper, Text, Flex, ActionIcon,
+  UnstyledButton, Group, Image, Avatar, Box, Center, Loader, Badge
+} from '@mantine/core';
+import {
+  IconPlus, IconFolderPlus, IconUserPlus, IconBuilding,
+  IconDotsVertical, IconPhoto, IconDatabase
+} from '@tabler/icons-react';
+import { useProjectStore } from '@/store/useProjectStore';
+import { useTeamStore } from '@/store/useTeamStore'; // <-- Thêm import Team Store
+
+const quickActions = [
+  { icon: IconPlus, label: "New document" },
+  { icon: IconFolderPlus, label: "New project" },
+  { icon: IconUserPlus, label: "New team" },
+  { icon: IconBuilding, label: "New organization" },
+];
+
+const tabs = ["Recent", "Favourites", "Share", "External", "Achieved"];
+
+// Fake metadata cho mỗi folder
+const fakeFileMeta = (id: number | string) => ({
+  count: Math.floor(Math.random() * 200) + 8,
+  size: `${(Math.random() * 900 + 50).toFixed(0)}MB`,
+});
+
+export default function HomePage() {
+  const [activeTab, setActiveTab] = useState("Recent");
+  const router = useRouter();
+
+  // <-- Lấy thêm các hàm Set State cho Popup từ Store
+  const { projects, fetchInitial, markAsRecent, setIsAddDocumentOpen, setIsCreateModalOpen } = useProjectStore();
+  const { setIsCreateGroupOpen } = useTeamStore();
+
+  useEffect(() => {
+    if (projects.length === 0) fetchInitial();
+  }, [projects.length, fetchInitial]);
+
+  const displayProjects = projects.slice(0, 6);
+
+  // <-- HÀM XỬ LÝ CLICK ĐIỀU HƯỚNG VÀ BẬT POPUP
+  const handleQuickAction = (label: string) => {
+    if (label === "New document") {
+      setIsAddDocumentOpen(true);
+      router.push('/all-files');
+    } else if (label === "New project") {
+      setIsCreateModalOpen(true);
+      router.push('/projects');
+    } else if (label === "New team") {
+      setIsCreateGroupOpen(true);
+      router.push('/team');
+    }
+    // Nút New organization tạm thời chưa có trang đích
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
+    <Container fluid px={0} pb={40} pt={{ base: 80, md: 100 }}>
+
+      {/* --- QUICK ACTIONS --- */}
+      <Flex gap="md" align="center" mb={40} wrap="wrap">
+        {quickActions.map((action, index) => (
+          <UnstyledButton key={index} onClick={() => handleQuickAction(action.label)}> {/* <-- Thêm onClick ở đây */}
+            <Paper
+              bg="#1A1B1E" p="md" radius="md" w={180} h={80}
+              style={{
+                border: '1px solid #2C2E33',
+                display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+                transition: 'border-color 0.2s',
+              }}
+              onMouseEnter={e => (e.currentTarget.style.borderColor = '#4C4F55')}
+              onMouseLeave={e => (e.currentTarget.style.borderColor = '#2C2E33')}
+            >
+              <action.icon size={20} color="#868E96" />
+              <Text fz="sm" fw={600} c="white">{action.label}</Text>
+            </Paper>
+          </UnstyledButton>
+        ))}
+        <ActionIcon size={36} variant="transparent" color="gray" ml="auto">
+          <IconDotsVertical size={20} />
+        </ActionIcon>
+      </Flex>
+
+      {/* --- TABS --- */}
+      <Flex justify="space-between" align="center" mb="md">
+        <Text fz="xl" fw={700} c="white">All folders</Text>
+        <UnstyledButton onClick={() => router.push('/all-files')}>
+          <Text fz="sm" c="dimmed" style={{ textDecoration: 'underline', cursor: 'pointer' }}>
+            View all files →
+          </Text>
+        </UnstyledButton>
+      </Flex>
+
+      <Flex gap="sm" mb={30} wrap="wrap">
+        {tabs.map((tab) => (
+          <UnstyledButton
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            bg={activeTab === tab ? "#2C2E33" : "transparent"}
+            px={16} py={6}
+            style={{ borderRadius: 20, transition: 'background-color 0.2s ease' }}
+          >
+            <Text fz="sm" fw={500} c={activeTab === tab ? "white" : "dimmed"}>{tab}</Text>
+          </UnstyledButton>
+        ))}
+      </Flex>
+
+      {/* --- FOLDER GRID --- */}
+      {projects.length === 0 ? (
+        <Center h={200}><Loader color="blue" type="bars" /></Center>
+      ) : (
+        /* @ts-ignore */
+        <Grid gutter="lg">
+          {displayProjects.map((p) => {
+            const meta = fakeFileMeta(p.id);
+            return (
+              <Grid.Col key={p.id} span={{ base: 12, sm: 6, lg: 4 }}>
+                <FolderCard
+                  project={p}
+                  meta={meta}
+                  onClick={() => {
+                    markAsRecent(p.id);
+                    router.push('/all-files');
+                  }}
+                />
+              </Grid.Col>
+            );
+          })}
+        </Grid>
+      )}
+    </Container>
+  );
+}
+
+// ─── Folder Card Component ────────────────────────────────────────────────────
+function FolderCard({
+  project,
+  meta,
+  onClick,
+}: {
+  project: any;
+  meta: { count: number; size: string };
+  onClick: () => void;
+}) {
+  return (
+    <Paper
+      bg="#1A1B1E"
+      radius="md"
+      style={{
+        border: '1px solid #2C2E33',
+        cursor: 'pointer',
+        overflow: 'hidden',
+        transition: 'border-color 0.2s, transform 0.2s',
+      }}
+      onMouseEnter={e => {
+        e.currentTarget.style.borderColor = '#4C4F55';
+        e.currentTarget.style.transform = 'translateY(-3px)';
+      }}
+      onMouseLeave={e => {
+        e.currentTarget.style.borderColor = '#2C2E33';
+        e.currentTarget.style.transform = 'translateY(0)';
+      }}
+      onClick={onClick}
+    >
+      {/* Thumbnail */}
+      <Box style={{ position: 'relative', height: 180, overflow: 'hidden' }}>
         <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+          src={project.image}
+          alt={project.title}
+          w="100%" h="100%"
+          fit="cover"
+          style={{ display: 'block' }}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        {/* Dots menu */}
+        <ActionIcon
+          pos="absolute" top={10} right={10}
+          variant="filled"
+          color="dark"
+          size="sm"
+          radius="sm"
+          style={{ backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
+          onClick={e => e.stopPropagation()}
+        >
+          <IconDotsVertical size={14} color="white" />
+        </ActionIcon>
+      </Box>
+
+      {/* Footer info */}
+      <Box px={14} py={12}>
+        <Text fz="sm" fw={700} c="white" lineClamp={1} mb={6}>
+          {project.title}
+        </Text>
+        <Flex align="center" justify="space-between">
+          {/* Count + size */}
+          <Flex align="center" gap={6}>
+            <IconPhoto size={13} color="#868E96" />
+            <Text fz="xs" c="dimmed">{meta.count} images</Text>
+            <Text fz="xs" c="dimmed">|</Text>
+            <IconDatabase size={13} color="#868E96" />
+            <Text fz="xs" c="dimmed">{meta.size}</Text>
+          </Flex>
+
+          {/* Member avatars */}
+          <Avatar.Group spacing={6}>
+            {project.members.slice(0, 3).map((m: any) => (
+              <Avatar key={m.id} src={m.avatar} size={22} radius="xl" />
+            ))}
+            {project.members.length > 3 && (
+              <Avatar size={22} radius="xl" bg="#2C2E33">
+                <Text fz={9} c="dimmed" fw={700}>+{project.members.length - 3}</Text>
+              </Avatar>
+            )}
+          </Avatar.Group>
+        </Flex>
+      </Box>
+    </Paper>
   );
 }
